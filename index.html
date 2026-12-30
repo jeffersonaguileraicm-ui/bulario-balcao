@@ -14,7 +14,6 @@ p{font-size:13.5px;line-height:1.55;margin:0;opacity:.93}
 .barra{margin-top:20px;height:6px;background:rgba(255,255,255,.22);border-radius:3px;overflow:hidden}
 .barra i{display:block;height:100%;width:20%;background:#FFC303;transition:width .25s}
 .dica{margin-top:14px;font-size:12px;opacity:.72;line-height:1.5}
-a{color:#FFC303}
 </style>
 </head>
 <body>
@@ -28,24 +27,29 @@ a{color:#FFC303}
 <script>
 /* Carrega o sistema publicado neste repositorio.
 
-   POR QUE TENTA VARIOS NOMES
-   O navegador renomeia o arquivo ao baixar de novo ("bulario (1).html"), e o
-   arquivo pode acabar com nome diferente do que este HTML espera. Em vez de
-   depender de um nome fixo, o carregador tenta os nomes possiveis e usa o
-   primeiro que responder com tamanho de sistema de verdade (mais de 1 MB).
-   Assim o link continua funcionando qualquer que seja o nome que o arquivo
-   tenha no repositorio.
+   ORDEM DE TENTATIVA
+   1. os arquivos da propria pasta (o normal, e o mais rapido);
+   2. o endereco de uma versao ja validada, guardada no historico do Git.
+      Serve quando o arquivo da pasta e substituido por engano e fica vazio.
+
+   O carregador nao depende de um nome fixo: testa os nomes possiveis e usa o
+   primeiro que responder com tamanho de sistema de verdade.
 */
 var CANDIDATOS = [
   'bulario.html',
   'bulario (1).html',
-  'bulario (2).html',
-  'bulario (3).html',
   'bulario%20(1).html',
+  'bulario (2).html',
   'bulario%20(2).html',
   'bulario_v12.html',
   'bulario_v12.html.gz'
 ];
+
+/* Versao validada, no historico do repositorio (commit de 30/12 13:02).
+   Vale como reserva enquanto o arquivo da pasta nao for atualizado. */
+var RESERVA = 'https://raw.githubusercontent.com/jeffersonaguileraicm-ui/bulario-balcao/'
+            + '6623be78dde29d330e4bc4a2afeb59a3e30fd44e/bulario%20(1).html';
+
 var MINIMO = 1000000;   /* menos que isso nao e o sistema */
 
 (function(){
@@ -63,38 +67,33 @@ var MINIMO = 1000000;   /* menos que isso nao e o sistema */
     return;
   }
 
-  /* tenta um nome e devolve o buffer se for grande o bastante */
   function tenta(nome){
     return fetch(nome, {cache: 'no-store'})
-      .then(function(r){
-        if(!r.ok) return null;
-        return r.arrayBuffer();
-      })
-      .then(function(buf){
-        if(!buf || buf.byteLength < MINIMO) return null;
-        return buf;
-      })
+      .then(function(r){ return r.ok ? r.arrayBuffer() : null; })
+      .then(function(buf){ return (buf && buf.byteLength >= MINIMO) ? buf : null; })
       .catch(function(){ return null; });
   }
 
-  /* percorre os nomes em ordem ate achar um que sirva */
   function procura(i){
     if(i >= CANDIDATOS.length) return Promise.resolve(null);
-    prog.style.width = (20 + i * 8) + '%';
+    prog.style.width = (20 + i * 7) + '%';
     return tenta(CANDIDATOS[i]).then(function(buf){
-      if(buf) return buf;
-      return procura(i + 1);
+      return buf || procura(i + 1);
     });
   }
 
   procura(0).then(function(buf){
+    if(buf) return buf;
+    /* nada na pasta: usa a versao validada do historico */
+    prog.style.width = '75%';
+    return tenta(RESERVA);
+  }).then(function(buf){
     if(!buf){
-      falha('O arquivo do sistema não foi encontrado no repositório. ' +
-            'Avise a SEXTA-FEIRA.');
+      falha('O arquivo do sistema não foi encontrado. Avise a SEXTA-FEIRA.');
       return;
     }
     estado.textContent = 'Abrindo o sistema...';
-    prog.style.width = '80%';
+    prog.style.width = '90%';
 
     var b = new Uint8Array(buf);
     var ehGzip = b.length > 2 && b[0] === 0x1f && b[1] === 0x8b;
