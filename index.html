@@ -3,76 +3,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bulário do Balcão · Farmácias Santa Terezinha</title>
 <style>
-html,body{height:100%}
-body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#0026B2;
-  color:#fff;display:flex;align-items:center;justify-content:center;
-  height:100vh;text-align:center}
-.caixa{padding:26px;max-width:330px}
-h1{font-size:19px;margin:0 0 8px;font-weight:700}
-p{font-size:13.5px;line-height:1.55;margin:0;opacity:.92}
-.barra{margin-top:20px;height:6px;background:rgba(255,255,255,.22);
-  border-radius:3px;overflow:hidden}
-.barra i{display:block;height:100%;width:0;background:#FFC303;
-  transition:width .25s}
-.dica{margin-top:14px;font-size:12px;opacity:.75}
-</style></head><body>
-<div class="caixa">
-  <h1>Bulário do Balcão</h1>
-  <p id="estado">Carregando o sistema...</p>
-  <div class="barra"><i id="prog"></i></div>
-  <div class="dica" id="dica">Na primeira vez demora alguns segundos.</div>
-</div>
-<script>
-const estado = document.getElementById('estado');
-const prog = document.getElementById('prog');
-
-// Baixa o bulario (2 MB comprimido), descomprime no proprio navegador e troca a
-// tela pelo sistema. Sem hospedagem paga, sem instalacao, sem login.
-// IMPORTANTE: o servidor pode nao dizer que o arquivo e gzip, e nesse caso o
-// fetch entrega os bytes crus em vez do texto. Por isso leio como ArrayBuffer,
-// olho o cabecalho magico (1f 8b) e descomprimo com DecompressionStream, que
-// existe em todo navegador atual. Sem isso a pagina abre em branco.
-function abreGzip(buf){
-  const b = new Uint8Array(buf);
-  const ehGzip = b.length > 2 && b[0] === 0x1f && b[1] === 0x8b;
-  if(!ehGzip){
-    return Promise.resolve(new TextDecoder('utf-8').decode(buf));
-  }
-  if(typeof DecompressionStream !== 'function'){
-    throw new Error('Este navegador não descomprime o arquivo.');
-  }
-  const ds = new DecompressionStream('gzip');
-  const stream = new Blob([buf]).stream().pipeThrough(ds);
-  return new Response(stream).text();
-}
-
-fetch('bulario_v12.html.gz')
-  .then(r => {
-    if(!r.ok) throw new Error('HTTP ' + r.status);
-    return r.arrayBuffer();
-  })
-  .then(abreGzip)
-  .then(html => {
-    estado.textContent = 'Abrindo...';
-    prog.style.width = '100%';
-    // UM FRAME, e nao document.write. O document.write depois do load NAO executa
-    // os scripts do sistema, e a tela abria com a moldura e sem o conteudo. O frame
-    // roda o sistema como pagina propria, e o endereco do favorito continua sendo
-    // este, curto, em vez do link enorme do arquivo comprimido.
-    const b = new Blob([html], {type: 'text/html;charset=utf-8'});
-    const url = URL.createObjectURL(b);
-    document.body.innerHTML = '';
-    const f = document.createElement('iframe');
-    f.src = url;
-    f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
-    f.setAttribute('title', 'Bulário do Balcão');
-    document.body.appendChild(f);
-  })
-  .catch(e => {
-    estado.textContent = 'Não consegui carregar o sistema.';
-    document.getElementById('dica').innerHTML =
-      'O arquivo do sistema ainda não foi publicado neste endereço.<br><br>' +
-      'Avise a SEXTA-FEIRA.';
-    console.error(e);
-  });
-</script></body></html>
+body{font-family:system-ui,sans-serif;display:flex;align-items:center;
+justify-content:center;height:100vh;margin:0;background:#F4F6FB;color:#12203A;text-align:center;padding:20px}
+</style></head><body><div>
+<p><strong>O arquivo do sistema ainda não foi publicado aqui.</strong></p>
+<p>Peça o link atualizado para a SEXTA-FEIRA.</p>
+</div></body></html>
