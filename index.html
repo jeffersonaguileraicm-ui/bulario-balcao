@@ -25,106 +25,157 @@ p{font-size:13.5px;line-height:1.55;margin:0;opacity:.93}
 </div>
 
 <script>
-/* Carrega o sistema publicado neste repositorio.
+/* ============================================================================
+   CARREGADOR DO BULÁRIO
 
-   COMO ESCOLHE O ARQUIVO
-   Testa os nomes possiveis, na ordem, e fica com o PRIMEIRO que tiver a versao
-   mais nova. "Mais nova" e decidido pelo tamanho: o sistema cresceu a cada
-   correcao, entao o maior arquivo valido e sempre o mais recente. Assim o link
-   nao quebra quando o navegador renomeia o arquivo no download ("bulario (1)")
-   nem quando sobra uma copia velha na pasta.
+   O sistema é um arquivo HTML grande, guardado neste repositório. Este
+   carregador descobre qual é a versão mais nova e a abre.
 
-   Se nada na pasta servir, usa a versao validada do historico do Git.
-*/
-var CANDIDATOS = [
-  'bulario-v2.html',
-  'bulario-v3.html',
-  'bulario.html',
-  'bulario (1).html',
-  'bulario%20(1).html',
-  'bulario (2).html',
-  'bulario%20(2).html'
+   COMO A VERSÃO MAIS NOVA É ENCONTRADA
+   Os arquivos do sistema têm nome datado: bulario-30-12.html, bulario-31-12.html,
+   bulario-31-12-2.html. O carregador pede ao GitHub a lista de arquivos da pasta
+   e escolhe o de data mais recente. Cada atualização cria um arquivo novo, então
+   nenhuma versão sobrescreve outra e o link continua o mesmo.
+
+   SE A LISTA NÃO VIER
+   A API do GitHub limita consultas por hora. Se ela recusar, o carregador tenta
+   os nomes previsíveis e, em último caso, abre a versão validada guardada no
+   histórico. O link nunca fica em branco.
+
+   COMO ABRE
+   O arquivo é baixado, descomprimido quando necessário e mostrado dentro da
+   própria página, para o sistema rodar servido como arquivo estático.
+   ========================================================================== */
+
+var REPO   = 'jeffersonaguileraicm-ui/bulario-balcao';
+var PASTA  = 'https://jeffersonaguileraicm-ui.github.io/bulario-balcao/';
+
+/* Reserva: versão validada no histórico (30/12, 3.032.426 bytes). */
+var RESERVA = 'https://raw.githubusercontent.com/' + REPO +
+              '/6623be78dde29d330e4bc4a2afeb59a3e30fd44e/bulario%20(1).html';
+
+/* Nomes tentados quando a listagem não funciona. */
+var PREVISTOS = [
+  'bulario-31-12.html', 'bulario-30-12.html', 'bulario-v2.html',
+  'bulario.html', 'bulario (1).html', 'bulario%20(1).html'
 ];
 
-/* Versao validada no historico (commit de 30/12 13:02, 3.032.426 bytes). */
-var RESERVA = 'https://raw.githubusercontent.com/jeffersonaguileraicm-ui/bulario-balcao/'
-            + '6623be78dde29d330e4bc4a2afeb59a3e30fd44e/bulario%20(1).html';
-
-var MINIMO = 1000000;   /* menos que isso nao e o sistema */
+var MINIMO = 1000000;   /* menos que isso não é o sistema */
 
 (function(){
   var estado = document.getElementById('estado');
-  var prog = document.getElementById('prog');
-  var dica = document.getElementById('dica');
+  var prog   = document.getElementById('prog');
+  var dica   = document.getElementById('dica');
 
   function falha(msg){
     estado.textContent = 'Não consegui abrir o sistema.';
     dica.innerHTML = msg;
   }
 
-  if(typeof DecompressionStream !== 'function'){
+  if (typeof DecompressionStream !== 'function'){
     falha('Este navegador está desatualizado. Atualize o Chrome, o Edge ou o Safari do aparelho.');
     return;
   }
 
-  function pega(nome){
-    return fetch(nome, {cache: 'no-store'})
+  /* Baixa um endereço e devolve o conteúdo, se tiver tamanho de sistema. */
+  function pega(url){
+    return fetch(url, {cache: 'no-store'})
       .then(function(r){ return r.ok ? r.arrayBuffer() : null; })
-      .then(function(buf){
-        if(!buf || buf.byteLength < MINIMO) return null;
-        return buf;
+      .then(function(b){ return (b && b.byteLength >= MINIMO) ? b : null; })
+      .catch(function(){ return null; });
+  }
+
+  /* Converte bulario-30-12.html em número, para comparar datas. */
+  function chaveData(nome){
+    var m = /^bulario-(\d{2})-(\d{2})(?:-(\d+))?\.html$/i.exec(nome);
+    if (!m) return 0;
+    var dia = parseInt(m[1], 10), mes = parseInt(m[2], 10);
+    var seq = m[3] ? parseInt(m[3], 10) : 0;
+    return mes * 1000000 + dia * 1000 + seq;
+  }
+
+  /* Pede ao GitHub a lista da pasta e devolve a versão datada mais nova. */
+  function nomeMaisNovo(){
+    var api = 'https://api.github.com/repos/' + REPO + '/contents/';
+    return fetch(api, {cache: 'no-store'})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(lista){
+        if (!Array.isArray(lista)) return null;
+        var cand = lista
+          .filter(function(f){
+            return f.type === 'file' && f.size >= MINIMO && chaveData(f.name) > 0;
+          })
+          .sort(function(a, b){ return chaveData(b.name) - chaveData(a.name); });
+        return cand.length ? cand[0].name : null;
       })
       .catch(function(){ return null; });
   }
 
-  /* percorre todos e guarda o MAIOR que responder */
-  function procura(i, melhor){
-    if(i >= CANDIDATOS.length) return Promise.resolve(melhor);
-    prog.style.width = (20 + i * 8) + '%';
-    return pega(CANDIDATOS[i]).then(function(buf){
-      var m = (buf && (!melhor || buf.byteLength > melhor.byteLength)) ? buf : melhor;
-      return procura(i + 1, m);
+  prog.style.width = '25%';
+
+  nomeMaisNovo()
+    .then(function(nome){
+      if (nome){
+        prog.style.width = '55%';
+        return pega(PASTA + encodeURI(nome));
+      }
+      return null;
+    })
+    .then(function(buf){
+      if (buf) return buf;
+
+      /* Sem listagem: tenta os nomes previsíveis, um por um. */
+      var i = 0;
+      function tentaProximo(){
+        if (i >= PREVISTOS.length) return Promise.resolve(null);
+        prog.style.width = (40 + i * 6) + '%';
+        return pega(PASTA + encodeURI(PREVISTOS[i++])).then(function(b){
+          return b || tentaProximo();
+        });
+      }
+      return tentaProximo();
+    })
+    .then(function(buf){
+      if (buf) return buf;
+      prog.style.width = '88%';
+      return pega(RESERVA);          /* última reserva: histórico */
+    })
+    .then(function(buf){
+      if (!buf){
+        falha('O arquivo do sistema não foi encontrado. Avise a SEXTA-FEIRA.');
+        return;
+      }
+
+      estado.textContent = 'Abrindo o sistema...';
+      prog.style.width = '95%';
+
+      var b = new Uint8Array(buf);
+      var ehGzip = b.length > 2 && b[0] === 0x1f && b[1] === 0x8b;
+      var texto;
+      if (ehGzip){
+        var ds = new DecompressionStream('gzip');
+        texto = new Response(new Blob([buf]).stream().pipeThrough(ds)).text();
+      } else {
+        texto = Promise.resolve(new TextDecoder('utf-8').decode(buf));
+      }
+
+      return texto.then(function(html){
+        prog.style.width = '100%';
+        var url = URL.createObjectURL(new Blob([html], {type:'text/html;charset=utf-8'}));
+        document.body.innerHTML = '';
+        document.body.style.background = '#F4F6FB';
+        var f = document.createElement('iframe');
+        f.src = url;
+        f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
+        f.setAttribute('title', 'Bulário do Balcão');
+        document.body.appendChild(f);
+        f.onload = function(){ setTimeout(function(){ URL.revokeObjectURL(url); }, 5000); };
+      });
+    })
+    .catch(function(e){
+      falha('Não consegui preparar o sistema. Recarregue a página.');
+      console.error(e);
     });
-  }
-
-  procura(0, null).then(function(buf){
-    if(buf) return buf;
-    prog.style.width = '85%';
-    return pega(RESERVA);
-  }).then(function(buf){
-    if(!buf){
-      falha('O arquivo do sistema não foi encontrado. Avise a SEXTA-FEIRA.');
-      return;
-    }
-    estado.textContent = 'Abrindo o sistema...';
-    prog.style.width = '95%';
-
-    var b = new Uint8Array(buf);
-    var ehGzip = b.length > 2 && b[0] === 0x1f && b[1] === 0x8b;
-    var texto;
-    if(ehGzip){
-      var ds = new DecompressionStream('gzip');
-      texto = new Response(new Blob([buf]).stream().pipeThrough(ds)).text();
-    } else {
-      texto = Promise.resolve(new TextDecoder('utf-8').decode(buf));
-    }
-
-    return texto.then(function(html){
-      prog.style.width = '100%';
-      var url = URL.createObjectURL(new Blob([html], {type:'text/html;charset=utf-8'}));
-      document.body.innerHTML = '';
-      document.body.style.background = '#F4F6FB';
-      var f = document.createElement('iframe');
-      f.src = url;
-      f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
-      f.setAttribute('title', 'Bulário do Balcão');
-      document.body.appendChild(f);
-      f.onload = function(){ setTimeout(function(){ URL.revokeObjectURL(url); }, 5000); };
-    });
-  }).catch(function(e){
-    falha('Não consegui preparar o sistema. Recarregue a página.');
-    console.error(e);
-  });
 })();
 </script>
 </body>
