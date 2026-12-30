@@ -27,26 +27,26 @@ p{font-size:13.5px;line-height:1.55;margin:0;opacity:.93}
 <script>
 /* Carrega o sistema publicado neste repositorio.
 
-   ORDEM DE TENTATIVA
-   1. os arquivos da propria pasta (o normal, e o mais rapido);
-   2. o endereco de uma versao ja validada, guardada no historico do Git.
-      Serve quando o arquivo da pasta e substituido por engano e fica vazio.
+   COMO ESCOLHE O ARQUIVO
+   Testa os nomes possiveis, na ordem, e fica com o PRIMEIRO que tiver a versao
+   mais nova. "Mais nova" e decidido pelo tamanho: o sistema cresceu a cada
+   correcao, entao o maior arquivo valido e sempre o mais recente. Assim o link
+   nao quebra quando o navegador renomeia o arquivo no download ("bulario (1)")
+   nem quando sobra uma copia velha na pasta.
 
-   O carregador nao depende de um nome fixo: testa os nomes possiveis e usa o
-   primeiro que responder com tamanho de sistema de verdade.
+   Se nada na pasta servir, usa a versao validada do historico do Git.
 */
 var CANDIDATOS = [
+  'bulario-v2.html',
+  'bulario-v3.html',
   'bulario.html',
   'bulario (1).html',
   'bulario%20(1).html',
   'bulario (2).html',
-  'bulario%20(2).html',
-  'bulario_v12.html',
-  'bulario_v12.html.gz'
+  'bulario%20(2).html'
 ];
 
-/* Versao validada, no historico do repositorio (commit de 30/12 13:02).
-   Vale como reserva enquanto o arquivo da pasta nao for atualizado. */
+/* Versao validada no historico (commit de 30/12 13:02, 3.032.426 bytes). */
 var RESERVA = 'https://raw.githubusercontent.com/jeffersonaguileraicm-ui/bulario-balcao/'
             + '6623be78dde29d330e4bc4a2afeb59a3e30fd44e/bulario%20(1).html';
 
@@ -67,33 +67,37 @@ var MINIMO = 1000000;   /* menos que isso nao e o sistema */
     return;
   }
 
-  function tenta(nome){
+  function pega(nome){
     return fetch(nome, {cache: 'no-store'})
       .then(function(r){ return r.ok ? r.arrayBuffer() : null; })
-      .then(function(buf){ return (buf && buf.byteLength >= MINIMO) ? buf : null; })
+      .then(function(buf){
+        if(!buf || buf.byteLength < MINIMO) return null;
+        return buf;
+      })
       .catch(function(){ return null; });
   }
 
-  function procura(i){
-    if(i >= CANDIDATOS.length) return Promise.resolve(null);
-    prog.style.width = (20 + i * 7) + '%';
-    return tenta(CANDIDATOS[i]).then(function(buf){
-      return buf || procura(i + 1);
+  /* percorre todos e guarda o MAIOR que responder */
+  function procura(i, melhor){
+    if(i >= CANDIDATOS.length) return Promise.resolve(melhor);
+    prog.style.width = (20 + i * 8) + '%';
+    return pega(CANDIDATOS[i]).then(function(buf){
+      var m = (buf && (!melhor || buf.byteLength > melhor.byteLength)) ? buf : melhor;
+      return procura(i + 1, m);
     });
   }
 
-  procura(0).then(function(buf){
+  procura(0, null).then(function(buf){
     if(buf) return buf;
-    /* nada na pasta: usa a versao validada do historico */
-    prog.style.width = '75%';
-    return tenta(RESERVA);
+    prog.style.width = '85%';
+    return pega(RESERVA);
   }).then(function(buf){
     if(!buf){
       falha('O arquivo do sistema não foi encontrado. Avise a SEXTA-FEIRA.');
       return;
     }
     estado.textContent = 'Abrindo o sistema...';
-    prog.style.width = '90%';
+    prog.style.width = '95%';
 
     var b = new Uint8Array(buf);
     var ehGzip = b.length > 2 && b[0] === 0x1f && b[1] === 0x8b;
