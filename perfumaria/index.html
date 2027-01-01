@@ -34,6 +34,7 @@ const dica = document.getElementById('dica');
 // avisa sempre que o arquivo ja e gzip, e nesse caso o fetch entrega os bytes
 // crus em vez do texto, e a pagina abre em branco. Entao olho o cabecalho magico
 // (1f 8b) e descomprimo com DecompressionStream, que existe em navegador atual.
+// Se o arquivo for HTML puro, o cabecalho nao bate e ele segue como texto.
 function abreGzip(buf){
   const b = new Uint8Array(buf);
   const ehGzip = b.length > 2 && b[0] === 0x1f && b[1] === 0x8b;
@@ -49,11 +50,13 @@ function abreGzip(buf){
 }
 
 // Lista de versoes, da mais nova para a mais antiga. O carregador tenta na ordem
-// e usa a primeira que existir. Assim, publicar uma versao nova e so por o nome
-// dela no topo desta lista, sem mexer no resto.
+// e usa a primeira que existir. Publicar versao nova e so por o nome dela no topo
+// desta lista, sem mexer no resto. Aceita .gz (menor) ou .html (cru).
 const VERSOES = [
   'perfumaria-01-01.html.gz',
-  'perfumaria.html.gz'
+  'perfumaria-01-01.html',
+  'perfumaria.html.gz',
+  'perfumaria.html'
 ];
 
 estado.textContent = 'Baixando...';
