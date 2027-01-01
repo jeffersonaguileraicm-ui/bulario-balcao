@@ -1,1 +1,93 @@
-PLACEHOLDER_INDEX
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Perfumaria do Balcão · Farmácias Santa Terezinha</title>
+<style>
+html,body{height:100%}
+body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#072AE9;
+  color:#fff;display:flex;align-items:center;justify-content:center;
+  height:100vh;text-align:center}
+.caixa{padding:26px;max-width:340px}
+h1{font-size:19px;margin:0 0 8px;font-weight:700}
+p{font-size:13.5px;line-height:1.55;margin:0;opacity:.92}
+.barra{margin-top:20px;height:6px;background:rgba(255,255,255,.22);
+  border-radius:3px;overflow:hidden}
+.barra i{display:block;height:100%;width:0;background:#FFB702;
+  transition:width .25s}
+.dica{margin-top:14px;font-size:12px;opacity:.75;line-height:1.5}
+</style></head><body>
+<div class="caixa">
+  <h1>Perfumaria do Balcão</h1>
+  <p id="estado">Carregando o sistema...</p>
+  <div class="barra"><i id="prog"></i></div>
+  <div class="dica" id="dica">Na primeira vez demora alguns segundos.</div>
+</div>
+<script>
+const estado = document.getElementById('estado');
+const prog = document.getElementById('prog');
+const dica = document.getElementById('dica');
+
+// Baixa o sistema, descomprime no proprio navegador e troca a tela por ele.
+//
+// POR QUE ARRAYBUFFER E NAO TEXTO: o GitHub Pages pode entregar o .gz sem avisar
+// que ele ja esta comprimido; nesse caso o fetch devolve os bytes crus, nao o
+// texto, e a pagina abre em branco. Entao leio os bytes, olho o cabecalho magico
+// (1f 8b) e descomprimo com DecompressionStream, que todo navegador atual tem.
+//
+// POR QUE IFRAME: document.write depois do load nao executa os scripts do
+// sistema, e a tela abriria com a moldura e sem conteudo. O iframe roda o
+// sistema como pagina propria, e o favorito continua com o endereco curto.
+function abreGzip(buf){
+  const b = new Uint8Array(buf);
+  const ehGzip = b.length > 2 && b[0] === 0x1f && b[1] === 0x8b;
+  if(!ehGzip){
+    return Promise.resolve(new TextDecoder('utf-8').decode(buf));
+  }
+  if(typeof DecompressionStream !== 'function'){
+    throw new Error('Este navegador nao descomprime o arquivo.');
+  }
+  const ds = new DecompressionStream('gzip');
+  const stream = new Blob([buf]).stream().pipeThrough(ds);
+  return new Response(stream).text();
+}
+
+// Da versao mais nova para a mais antiga: usa a primeira que existir.
+const VERSOES = [
+  'perfumaria-01-01.html.gz',
+  'perfumaria.html.gz'
+];
+
+estado.textContent = 'Baixando...';
+prog.style.width = '35%';
+
+function tenta(i){
+  if(i >= VERSOES.length) throw new Error('nenhuma versao encontrada');
+  return fetch(VERSOES[i], {cache: 'no-store'}).then(function(r){
+    if(!r.ok) return tenta(i + 1);
+    prog.style.width = '70%';
+    estado.textContent = 'Preparando...';
+    return r.arrayBuffer();
+  });
+}
+
+tenta(0)
+  .then(abreGzip)
+  .then(function(html){
+    estado.textContent = 'Abrindo...';
+    prog.style.width = '100%';
+    const b = new Blob([html], {type: 'text/html;charset=utf-8'});
+    const url = URL.createObjectURL(b);
+    document.body.innerHTML = '';
+    const f = document.createElement('iframe');
+    f.src = url;
+    f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
+    f.setAttribute('title', 'Perfumaria do Balcao');
+    document.body.appendChild(f);
+  })
+  .catch(function(e){
+    estado.textContent = 'Nao consegui carregar o sistema.';
+    dica.innerHTML = 'Verifique a internet e recarregue a pagina.' +
+      '<br><br><span style="opacity:.7">Se persistir, avise a Sexta-feira.</span>';
+    console.error(e);
+  });
+</script></body></html>
