@@ -18,81 +18,62 @@ p{font-size:13.5px;line-height:1.55;margin:0;opacity:.92}
 </style></head><body>
 <div class="caixa">
   <h1>Perfumaria do Balcão</h1>
-  <p id="estado">Carregando o sistema...</p>
+  <p id="estado">Abrindo o sistema...</p>
   <div class="barra"><i id="prog"></i></div>
   <div class="dica" id="dica">Na primeira vez demora alguns segundos.</div>
 </div>
 <script>
-const estado = document.getElementById('estado');
-const prog = document.getElementById('prog');
-const dica = document.getElementById('dica');
+/* =====================================================================
+   POR QUE ESTE ARQUIVO SO REDIRECIONA
 
-// Baixa o sistema e troca a tela por ele.
-//
-// POR QUE ARRAYBUFFER E NAO TEXTO: se o arquivo vier comprimido (.gz), o servidor
-// pode nao avisar isso, e nesse caso o fetch devolve bytes crus em vez de texto,
-// e a pagina abre em branco. Entao leio os bytes, olho o cabecalho magico
-// (1f 8b) e descomprimo so quando for preciso. Arquivo .html puro segue como
-// texto, sem passar pelo descompressor.
-//
-// POR QUE IFRAME: document.write depois do load nao executa os scripts do
-// sistema, e a tela abriria com a moldura e sem conteudo. O iframe roda o
-// sistema como pagina propria, e o favorito continua com o endereco curto.
-function abre(bytes){
-  const b = new Uint8Array(bytes);
-  const ehGzip = b.length > 2 && b[0] === 0x1f && b[1] === 0x8b;
-  if(!ehGzip){
-    return Promise.resolve(new TextDecoder('utf-8').decode(bytes));
-  }
-  if(typeof DecompressionStream !== 'function'){
-    throw new Error('Este navegador nao descomprime o arquivo.');
-  }
-  const ds = new DecompressionStream('gzip');
-  const stream = new Blob([bytes]).stream().pipeThrough(ds);
-  return new Response(stream).text();
-}
+   O sistema e um HTML unico de 1,8 MB. A versao anterior deste carregador
+   baixava o arquivo e o abria dentro de um iframe criado na hora, para manter
+   o endereco curto no favorito. Isso funcionava no teste local e NAO funcionou
+   no GitHub Pages: o iframe ficava em branco.
 
-// Da versao mais nova para a mais antiga: usa a primeira que existir.
-// Aceita .html cru e .gz comprimido, porque as duas formas chegam intactas e a
-// diferenca de tamanho e so de download.
-const VERSOES = [
-  'perfumaria-01-01.html.gz',
+   A solucao mais simples que resolve de verdade: redirecionar para o arquivo.
+   O sistema abre como pagina propria, sem iframe, sem blob, sem descompressao
+   no navegador. O favorito continua sendo este endereco curto, que redireciona
+   sozinho toda vez que for aberto.
+
+   Ordem de tentativa: da versao mais nova para a mais antiga. O primeiro
+   arquivo que existir e para onde a pagina vai.
+   ===================================================================== */
+
+var estado = document.getElementById('estado');
+var prog   = document.getElementById('prog');
+var dica   = document.getElementById('dica');
+
+// Aceita .html cru e .gz comprimido. O .gz so funciona se o servidor entregar
+// descomprimido; por isso o .html vem primeiro, que e o que esta publicado.
+var VERSOES = [
   'perfumaria-01-01.html',
-  'perfumaria.html.gz',
-  'perfumaria.html'
+  'perfumaria-01-01.html.gz',
+  'perfumaria.html',
+  'perfumaria.html.gz'
 ];
 
-estado.textContent = 'Baixando...';
-prog.style.width = '35%';
+estado.textContent = 'Procurando o sistema...';
+prog.style.width = '40%';
 
 function tenta(i){
-  if(i >= VERSOES.length) throw new Error('nenhuma versao encontrada');
-  return fetch(VERSOES[i], {cache: 'no-store'}).then(function(r){
-    if(!r.ok) return tenta(i + 1);
-    prog.style.width = '70%';
-    estado.textContent = 'Preparando...';
-    return r.arrayBuffer();
-  });
+  if(i >= VERSOES.length){
+    estado.textContent = 'O sistema não está publicado.';
+    dica.innerHTML = 'A pasta existe mas o arquivo do sistema não foi encontrado.' +
+      '<br><br><span style="opacity:.7">Avise a Sexta-feira.</span>';
+    return;
+  }
+  fetch(VERSOES[i], {method: 'HEAD', cache: 'no-store'})
+    .then(function(r){
+      if(!r.ok) return tenta(i + 1);
+      prog.style.width = '100%';
+      estado.textContent = 'Abrindo...';
+      // replace: nao deixa esta tela no historico do celular, senao o botao
+      // "voltar" ficaria preso num redirecionamento.
+      window.location.replace(VERSOES[i]);
+    })
+    .catch(function(){ tenta(i + 1); });
 }
 
-tenta(0)
-  .then(abre)
-  .then(function(html){
-    estado.textContent = 'Abrindo...';
-    prog.style.width = '100%';
-    const blob = new Blob([html], {type: 'text/html;charset=utf-8'});
-    const url = URL.createObjectURL(blob);
-    document.body.innerHTML = '';
-    const f = document.createElement('iframe');
-    f.src = url;
-    f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
-    f.setAttribute('title', 'Perfumaria do Balcao');
-    document.body.appendChild(f);
-  })
-  .catch(function(e){
-    estado.textContent = 'Nao consegui carregar o sistema.';
-    dica.innerHTML = 'Verifique a internet e recarregue a pagina.' +
-      '<br><br><span style="opacity:.7">Se persistir, avise a Sexta-feira.</span>';
-    console.error(e);
-  });
+tenta(0);
 </script></body></html>
